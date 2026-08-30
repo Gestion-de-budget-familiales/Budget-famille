@@ -1,84 +1,75 @@
 import mysql.connector
 from mysql.connector import Error
-from config import DB_CONFIG
+import config
 
-def get_connection():
+def get_connection(with_db=True):
+    """Établit la connexion avec le serveur MySQL."""
     try:
-        conn = mysql.connector.connect(**DB_CONFIG)
-        return conn
+        conn_params = {
+            'host': config.DB_HOST,
+            'port': config.DB_PORT,
+            'user': config.DB_USER,
+            'password': config.DB_PASSWORD,
+        }
+        if with_db:
+            conn_params['database'] = config.DB_NAME
+
+        connection = mysql.connector.connect(**conn_params)
+        return connection
     except Error as e:
-        print(f"[ERREUR DB] {e}")
+        print(f"[ERREUR DB] Connexion impossible : {e}")
         return None
 
 def init_database():
-    conn = get_connection()
-    if not conn:
+    """Crée automatiquement la base de données et les tables si elles n'existent pas."""
+    # 1. Connexion initiale au serveur MySQL sans cibler de base de données spécifique
+    conn = get_connection(with_db=False)
+    if conn is None:
         return False
-    cursor = conn.cursor()
     
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS T_Utilisateur (
-            ID_Utilisateur INT AUTO_INCREMENT PRIMARY KEY,
-            Nom VARCHAR(100) NOT NULL,
-            Prenom VARCHAR(100) NOT NULL,
-            Email VARCHAR(150) UNIQUE NOT NULL,
-            MotDePasseHash VARCHAR(255) NOT NULL,
-            DateCreation TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS T_Compte (
-            ID_Compte INT AUTO_INCREMENT PRIMARY KEY,
-            NomCompte VARCHAR(100) NOT NULL,
-            TypeCompte ENUM('Courant','Épargne','MobileMoney') NOT NULL,
-            SoldeInitial DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            ID_Utilisateur INT NOT NULL,
-            FOREIGN KEY (ID_Utilisateur) REFERENCES T_Utilisateur(ID_Utilisateur)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS T_Categorie (
-            ID_Categorie INT AUTO_INCREMENT PRIMARY KEY,
-            NomCategorie VARCHAR(100) NOT NULL,
-            TypeCategorie ENUM('Revenu','Dépense') NOT NULL,
-            Couleur VARCHAR(7) DEFAULT '#000000',
-            ID_Utilisateur INT NOT NULL,
-            FOREIGN KEY (ID_Utilisateur) REFERENCES T_Utilisateur(ID_Utilisateur)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS T_Transaction (
-            ID_Transaction INT AUTO_INCREMENT PRIMARY KEY,
-            Montant DECIMAL(15,2) NOT NULL,
-            DateTransaction DATE NOT NULL,
-            Description TEXT,
-            ID_Categorie INT NOT NULL,
-            ID_Compte INT NOT NULL,
-            ID_Utilisateur INT NOT NULL,
-            FOREIGN KEY (ID_Categorie) REFERENCES T_Categorie(ID_Categorie),
-            FOREIGN KEY (ID_Compte) REFERENCES T_Compte(ID_Compte),
-            FOREIGN KEY (ID_Utilisateur) REFERENCES T_Utilisateur(ID_Utilisateur),
-            INDEX idx_date (DateTransaction),
-            INDEX idx_categorie (ID_Categorie)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS T_Budget (
-            ID_Budget INT AUTO_INCREMENT PRIMARY KEY,
-            MontantPlafond DECIMAL(15,2) NOT NULL,
-            Periode ENUM('Mensuel','Annuel') NOT NULL DEFAULT 'Mensuel',
-            ID_Categorie INT NOT NULL,
-            ID_Utilisateur INT NOT NULL,
-            FOREIGN KEY (ID_Categorie) REFERENCES T_Categorie(ID_Categorie),
-            FOREIGN KEY (ID_Utilisateur) REFERENCES T_Utilisateur(ID_Utilisateur)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    """)
-    
-    conn.commit()
-    cursor.close()
-    conn.close()
-    return True
+    try:
+        cursor = conn.cursor()
+        # Créer la base de données si elle n'existe pas encore
+        cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{config.DB_NAME}` CHARACTER SET utf8mb4;")
+        cursor.close()
+        conn.close()
+
+        # 2. Reconnexion en ciblant la base de données 'budget_famille'
+        conn = get_connection(with_db=True)
+        if conn is None:
+            return False
+            
+        cursor = conn.cursor()
+
+        # Table des comptes
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS comptes (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                nom VARCHAR(100) NOT NULL,
+                solde_initial DECIMAL(10, 2) DEFAULT 0.0,
+                type_compte VARCHAR(50) NOT NULL
+            );
+        """)
+
+        # Table des transactions
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                compte_id INT,
+                montant DECIMAL(10, 2) NOT NULL,
+                type_transaction ENUM('revenu', 'depense') NOT NULL,
+                categorie VARCHAR(50),
+                description TEXT,
+                date_transaction TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (compte_id) REFERENCES comptes(id) ON DELETE CASCADE
+            );
+        """)
+
+        conn.commit()
+        cursor.close()
+        conn.close()
+        print("[INFO] Base de données et tables initialisées avec succès.")
+        return True
+    except Error as e:
+        print(f"[ERREUR INIT DB] {e}")
+        return False
