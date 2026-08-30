@@ -1,6 +1,9 @@
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import customtkinter as ctk
+
+ctk.deactivate_automatic_dpi_awareness()
 
 from database.connection import init_database
 from views.login_view import LoginView
