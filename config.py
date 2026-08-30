@@ -2,7 +2,7 @@ import os
 
 # Configuration centralisée de la base de données MySQL
 DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = int(os.getenv("DB_PORT", 3307))  # Port 3307 pour votre XAMPP
+DB_PORT = int(os.getenv("DB_PORT", 3307))  
 DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME = os.getenv("DB_NAME", "budget_famille")
